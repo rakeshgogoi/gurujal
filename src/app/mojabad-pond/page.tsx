@@ -61,7 +61,7 @@ const mojabadVignettes: Vignette[] = [
 export const metadata: Metadata = {
   title: "Maujabad Pond — A Village Reclaims Its Water — GuruJal",
   description:
-    "A 1.2-acre village pond in Maujabad, Pataudi block, restored with a 100 KLD phytorid wastewater treatment plant. ₹37.33 lakhs of combined government investment and community crowdfunding bring a polluted water body back to life.",
+    "A 1.2-acre village pond in Maujabad, Pataudi block, restored with a 100 KLD phytorid wastewater treatment plant. Government investment and community crowdfunding bring a polluted water body back to life.",
 };
 
 /* ============================================================
@@ -70,9 +70,6 @@ export const metadata: Metadata = {
 const keyStats = [
   { value: "1.2", unit: "acres", label: "Pond area restored" },
   { value: "100", unit: "KLD", label: "Phytorid WWTP capacity" },
-  { value: "₹31.33", unit: "lakhs", label: "Government investment" },
-  { value: "₹6", unit: "lakhs", label: "Community crowdfunding" },
-  { value: "₹37.33", unit: "lakhs", label: "Total project investment" },
   { value: "May 2024", unit: "", label: "Project documentation" },
 ];
 
@@ -351,9 +348,9 @@ function NeedSection() {
             </p>
             <p>
               The community&apos;s response was striking: alongside the
-              ₹31.33 lakh government allocation, residents themselves
-              raised <strong>₹6 lakhs through crowdfunding</strong> —
-              putting their own money on the table to revive the pond.
+              government allocation, residents themselves raised{" "}
+              <strong>funds through crowdfunding</strong> — putting their
+              own money on the table to revive the pond.
             </p>
           </div>
 
@@ -556,7 +553,7 @@ function PhytoridSection() {
 const iecActivities = [
   {
     title: "Community Crowdfunding",
-    body: "Residents of Maujabad raised ₹6 lakhs themselves — putting their own money behind the pond and signalling shared ownership from day one.",
+    body: "Residents of Maujabad raised funds themselves — putting their own money behind the pond and signalling shared ownership from day one.",
   },
   {
     title: "Mural Painting Drives",
@@ -592,7 +589,7 @@ function CommunitySection() {
             A community that paid in cash, time and care
           </h2>
           <p className="mt-4 text-base leading-relaxed text-brand-muted sm:text-lg">
-            Maujabad is unusual — the village itself raised ₹6 lakhs of
+            Maujabad is unusual — the village itself raised funds through
             crowdfunding alongside the government grant. The IEC programme
             built on that energy with painting, plantation and
             participatory governance.
@@ -630,7 +627,7 @@ function CommunitySection() {
             <path d="M9 7H5a2 2 0 0 0-2 2v6h6V9H7a0 0 0 0 1 0 0 2 2 0 0 1 2-2zm10 0h-4a2 2 0 0 0-2 2v6h6V9h-2a0 0 0 0 1 0 0 2 2 0 0 1 2-2z" />
           </svg>
           <p className="mt-4 text-lg font-medium leading-relaxed text-white sm:text-xl">
-            When a village puts ₹6 lakhs of its own money on the table for
+            When a village puts its own money on the table for
             a pond, restoration stops being a project — it becomes a shared
             commitment to the next generation.
           </p>
@@ -681,14 +678,14 @@ function ImpactSection() {
             Ecological revival, hydrological gains and community ownership
           </h2>
           <p className="mt-4 text-base leading-relaxed text-brand-muted sm:text-lg">
-            The total investment of ₹37.33 lakhs represents both
+            The combined investment represents both
             government commitment and community solidarity — converting a
             polluted water body into a thriving asset that serves
             Maujabad for generations.
           </p>
         </div>
 
-        <ul className="mx-auto mt-14 grid max-w-6xl gap-6 sm:grid-cols-3">
+        <ul className="mx-auto mt-14 grid max-w-4xl gap-6 sm:grid-cols-2">
           {[
             {
               value: "100",
@@ -703,13 +700,6 @@ function ImpactSection() {
               label: "Pond surface restored",
               body: "Full pond area dewatered, desilted and re-engineered — with stabilised slopes and embankments for long-term resilience.",
               tone: "bg-brand-orange text-white",
-            },
-            {
-              value: "₹6",
-              unit: "lakhs",
-              label: "Community crowdfunding",
-              body: "Maujabad residents raised their own contribution alongside the ₹31.33-lakh government grant — converting the pond into a shared asset.",
-              tone: "bg-brand-green text-white",
             },
           ].map((s) => (
             <li

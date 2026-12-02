@@ -16,7 +16,11 @@ export function KeyStatsStrip({ stats }: { stats: KeyStat[] }) {
   return (
     <section className="bg-brand-mist">
       <div className="mx-auto max-w-7xl px-6 py-10 sm:px-6 sm:py-12 lg:px-8">
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4">
+        <ul
+          className={`grid grid-cols-2 gap-3 sm:grid-cols-3 lg:gap-4 ${
+            stats.length > 3 ? "lg:grid-cols-6" : ""
+          }`}
+        >
           {stats.map((s) => (
             <li
               key={s.label}

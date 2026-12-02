@@ -680,7 +680,7 @@ function FundedBySection() {
         <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-brand-muted sm:text-base">
           Funded under Max Healthcare&apos;s Corporate Environmental
           Responsibility programme and implemented by Abhipsa
-          Foundation, with a total project cost of ₹36,78,833.65.
+          Foundation.
         </p>
       </div>
     </section>
