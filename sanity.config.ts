@@ -46,12 +46,17 @@ export default defineConfig({
     },
   ],
   document: {
-    // Hide the "+ New" button for publicationLead in the global Create
-    // menu — these documents are only ever created by the public
-    // POST /api/publication-lead route, never by hand inside Studio.
+    // Hide the "+ New" button for publicationLead and
+    // newsletterUnsubscribe in the global Create menu — the website
+    // creates these (publication form, newsletter unsubscribe links),
+    // never an editor by hand inside Studio.
     newDocumentOptions: (prev, { creationContext }) => {
       if (creationContext.type === "global") {
-        return prev.filter((t) => t.templateId !== "publicationLead");
+        return prev.filter(
+          (t) =>
+            t.templateId !== "publicationLead" &&
+            t.templateId !== "newsletterUnsubscribe"
+        );
       }
       return prev;
     },

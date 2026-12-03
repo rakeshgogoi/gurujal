@@ -3,8 +3,10 @@
 import type { SchemaTypeDefinition } from "sanity";
 import { eventType } from "./event";
 import { publicationLeadType } from "./publication-lead";
+import { newsletterUnsubscribeType } from "./newsletter-unsubscribe";
 
 export const schemaTypes: SchemaTypeDefinition[] = [
   eventType,
   publicationLeadType,
+  newsletterUnsubscribeType,
 ];
