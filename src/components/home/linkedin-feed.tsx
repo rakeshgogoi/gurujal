@@ -25,19 +25,19 @@
  */
 const EMBEDS: { url: string; natH: number }[] = [
   {
-    url: "https://www.linkedin.com/embed/feed/update/urn:li:ugcPost:7521826118363111425?collapsed=1",
+    url: "https://www.linkedin.com/embed/feed/update/urn:li:ugcPost:7531256307924959232?collapsed=1",
     natH: 567,
   },
   {
-    url: "https://www.linkedin.com/embed/feed/update/urn:li:ugcPost:7521508105244041216?collapsed=1",
+    url: "https://www.linkedin.com/embed/feed/update/urn:li:ugcPost:7530846962204692480?collapsed=1",
     natH: 567,
   },
   {
-    url: "https://www.linkedin.com/embed/feed/update/urn:li:share:7519374173496950785?collapsed=1",
-    natH: 586,
+    url: "https://www.linkedin.com/embed/feed/update/urn:li:share:7529899452346564609?collapsed=1",
+    natH: 602,
   },
   {
-    url: "https://www.linkedin.com/embed/feed/update/urn:li:ugcPost:7514246226985250817?collapsed=1",
+    url: "https://www.linkedin.com/embed/feed/update/urn:li:ugcPost:7529117869662642176?collapsed=1",
     natH: 567,
   },
 ];
