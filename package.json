@@ -11,6 +11,7 @@
     "sanity:migrate-events": "node scripts/migrate-events-to-sanity.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
     "@mdx-js/loader": "^3.1.1",
     "@mdx-js/react": "^3.1.1",
     "@next/mdx": "^16.2.6",

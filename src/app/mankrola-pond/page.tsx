@@ -20,7 +20,6 @@ const keyStats = [
   { value: "35.41", unit: "ML", label: "Peak holding capacity" },
   { value: "270+", unit: "", label: "Trees planted around the pond" },
   { value: "3,600", unit: "", label: "Residents & floating population served" },
-  { value: "₹36.79L", unit: "", label: "CER investment, Max Healthcare" },
   { value: "Jul 2025", unit: "", label: "Project completed" },
 ];
 

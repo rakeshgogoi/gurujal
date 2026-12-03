@@ -12,13 +12,19 @@ export type KeyStat = {
   label: string;
 };
 
+// Full class names so Tailwind keeps them: one row on large screens.
+const LG_COLS: Record<number, string> = {
+  4: "lg:grid-cols-4",
+  5: "lg:grid-cols-5",
+};
+
 export function KeyStatsStrip({ stats }: { stats: KeyStat[] }) {
   return (
     <section className="bg-brand-mist">
       <div className="mx-auto max-w-7xl px-6 py-10 sm:px-6 sm:py-12 lg:px-8">
         <ul
           className={`grid grid-cols-2 gap-3 sm:grid-cols-3 lg:gap-4 ${
-            stats.length > 3 ? "lg:grid-cols-6" : ""
+            stats.length > 3 ? LG_COLS[stats.length] ?? "lg:grid-cols-6" : ""
           }`}
         >
           {stats.map((s) => (

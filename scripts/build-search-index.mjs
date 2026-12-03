@@ -52,8 +52,18 @@ const ROUTES = [
   "/bhondsi-pond",
   "/chandla-dungarwas-pond",
   "/mojabad-pond",
+  "/mankrola-pond",
+  "/triveni-pond",
+  "/green-belt-rajiv-chowk",
+  "/know-your-biodiversity",
+  // Get involved
+  "/volunteer",
+  "/internship",
+  "/experiential-learning",
+  "/blog",
   // Events
   "/urban-adda-25",
+  "/urban-adda-26",
   "/roots-and-recharge-symposium",
   "/hydromingle-event",
   "/real-nature-in-restored-landscapes",
@@ -115,6 +125,17 @@ function extract(route, html) {
     clean(root.querySelector("title")?.text?.replace(/\s*[—\-|]\s*GuruJal.*$/i, "") || "") ||
     route;
 
+  // Short page name from the browser-tab title, e.g. "Support a Pond"
+  // from "Support a Pond — GuruJal | GuruJal". Shown on the chatbot's
+  // page links, where the h1 (often a slogan) reads oddly.
+  const tabTitle = clean(root.querySelector("title")?.text || "")
+    .replace(/&#x27;|&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+  const name =
+    route === "/"
+      ? "Home"
+      : tabTitle.split(/\s+[—|]\s+/)[0].trim() || title;
+
   const headings = main
     .querySelectorAll("h2, h3")
     .map((h) => clean(h.text))
@@ -132,13 +153,15 @@ function extract(route, html) {
     bodyParts.push(t);
   }
 
-  // Cap body length so the index stays small. 4000 chars ≈ 600 words —
-  // plenty for ranking and snippet extraction.
-  const body = bodyParts.join(" ").slice(0, 4000);
+  // Cap body length so the index stays small. 6000 chars ≈ 900 words —
+  // plenty for ranking and snippets, and enough page text for the
+  // chatbot (src/lib/chatbot) to answer from.
+  const body = bodyParts.join(" ").slice(0, 6000);
 
   return {
     route,
     title,
+    name,
     headings,
     body,
   };

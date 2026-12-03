@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import MiniSearch, { type SearchResult } from "minisearch";
+import { useEffect, useRef, useState } from "react";
+import { ChatMarkdown } from "./chat-markdown";
 
 /**
  * Floating UI tools that sit above the page content:
  *   - Language picker on the bottom-left — English / Hindi via Google
  *     Translate.
- *   - AI assistant on the bottom-right — display only.
+ *   - GuruJal Assistant on the bottom-right — an AI chat about GuruJal.
  *
  * Both are present on every page via the root layout. They are
  * positioned with `fixed` and a high z-index so they float above
@@ -189,232 +189,186 @@ function LanguagePicker() {
 }
 
 /**
- * GuruJal Assistant — quick-nav hub + full-text site search.
+ * GuruJal Assistant — an AI chat that answers visitors' questions from
+ * the website's own pages.
  *
- *   - With an empty query: shows curated category buttons (Get involved
- *     / About GuruJal / Our work / Resources) so a first-time visitor
- *     sees the highest-intent destinations immediately.
- *   - As the visitor types: runs full-text search over the static
- *     search index in /public/search-index.json (built by
- *     `npm run search:index`) using MiniSearch. Returns ranked hits
- *     with title + snippet of the matching body text + link.
+ * Questions go to /api/chat, which answers with Claude Haiku using the
+ * site's page text (public/search-index.json, refreshed with
+ * `npm run search:index`) and streams the reply back. When the AI isn't
+ * available (not set up, monthly limit reached, a visitor asking very
+ * fast) the API returns matching pages instead, shown as links.
  *
- * No LLM, no API calls — the entire search happens in the browser
- * against a static JSON index built from the real rendered page HTML.
- * To refresh the index after content changes: run `npm run dev` in
- * one terminal and `npm run search:index` in another.
+ * The conversation is kept for the browser tab (sessionStorage), so it
+ * survives moving between pages.
  */
-type GuideItem = {
-  label: string;
-  href: string;
-  category: "Get involved" | "About GuruJal" | "Our work" | "Resources";
-  /** Extra terms a visitor might type that should match this item. */
-  keywords?: string;
+type ChatSource = { route: string; title: string; snippet?: string };
+
+type ChatEntry = {
+  role: "user" | "assistant";
+  content: string;
+  sources?: ChatSource[];
+  /** Set when the API answered with page search instead of the AI. */
+  fallback?: string;
+  pending?: boolean;
 };
 
-const GUIDE_ITEMS: GuideItem[] = [
-  // Get involved — the highest-intent destinations.
-  { label: "Support a pond", href: "/support-a-pond", category: "Get involved", keywords: "donate adopt fund pond restoration give" },
-  { label: "Careers & jobs", href: "/career", category: "Get involved", keywords: "work hiring internship apply" },
-  { label: "Volunteer with us", href: "/volunteer", category: "Get involved", keywords: "volunteership college students tracks green champion water ambassador" },
-  { label: "Contact us", href: "/contact", category: "Get involved", keywords: "email phone reach get in touch partner collaborate" },
-  // About — who we are, what we do.
-  { label: "About GuruJal", href: "/about", category: "About GuruJal", keywords: "mission vision story" },
-  { label: "Our team", href: "/team", category: "About GuruJal", keywords: "people leadership trustees" },
-  { label: "The 6R Approach", href: "/#approach", category: "About GuruJal", keywords: "framework strategy reduce restore revive rethink" },
-  // Programs / services.
-  { label: "All solutions", href: "/solutions", category: "Our work", keywords: "services programs" },
-  { label: "Eco-restoration", href: "/eco-restoration", category: "Our work", keywords: "forest aravalli landscape" },
-  { label: "Water proofing", href: "/water-proofing", category: "Our work", keywords: "rainwater harvesting buildings" },
-  { label: "Connect the Drop", href: "/connect-the-drop", category: "Our work", keywords: "behaviour change conservation school" },
-  { label: "We for Water", href: "/we-for-water", category: "Our work", keywords: "youth training green economy" },
-  { label: "ESG advisory", href: "/esg-advisory", category: "Our work", keywords: "corporate companies sustainability" },
-  // Resources / proof.
-  { label: "Events", href: "/events", category: "Resources", keywords: "urban adda symposium conference upcoming past" },
-  { label: "Reports & publications", href: "/reports-and-publications", category: "Resources", keywords: "annual report research papers downloads" },
+const STORAGE_KEY = "gj-assistant-chat";
+
+const SUGGESTIONS = [
+  "What does GuruJal do?",
+  "How can I support a pond?",
+  "Can I volunteer or intern with you?",
+  "Which events are coming up?",
 ];
 
-/** Shape of each doc in public/search-index.json (see
- *  scripts/build-search-index.mjs). */
-type IndexedDoc = {
-  route: string;
-  title: string;
-  headings: string[];
-  body: string;
+const FALLBACK_TEXT: Record<string, string> = {
+  "too-fast":
+    "You've asked a lot in a short time, so please wait a few minutes before asking again. Meanwhile, these pages may help:",
+  default: "I can't answer questions right now, but these pages may help:",
 };
+const NO_PAGES_TEXT =
+  "I can't answer questions right now. Please reach the GuruJal team through the [Contact page](/contact).";
 
-type IndexedDocFlat = {
-  id: number;
-  route: string;
-  title: string;
-  headings: string;
-  body: string;
-  /** Curated synonym terms from GUIDE_ITEMS (e.g. "donate", "volunteer")
-   *  so queries that use these words still hit the right page even when
-   *  the page itself never literally says them. */
-  keywords: string;
-};
-
-type Hit = {
-  route: string;
-  title: string;
-  snippet: string;
-  /** Ranking score from MiniSearch — useful for debugging. */
-  score: number;
-};
-
-/** Build a ~140-char snippet centred on the earliest matching term. */
-function buildSnippet(body: string, terms: string[], max = 160): string {
-  if (!body) return "";
-  if (terms.length === 0) return body.slice(0, max) + (body.length > max ? "…" : "");
-  const lower = body.toLowerCase();
-  let earliest = -1;
-  for (const t of terms) {
-    const idx = lower.indexOf(t.toLowerCase());
-    if (idx >= 0 && (earliest < 0 || idx < earliest)) earliest = idx;
+function loadChat(): ChatEntry[] {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as ChatEntry[]) : [];
+    return Array.isArray(parsed) ? parsed.filter((m) => !m.pending) : [];
+  } catch {
+    return [];
   }
-  if (earliest < 0) return body.slice(0, max) + (body.length > max ? "…" : "");
-  const start = Math.max(0, earliest - 40);
-  const end = Math.min(body.length, start + max);
-  let s = body.slice(start, end);
-  if (start > 0) s = "…" + s;
-  if (end < body.length) s = s + "…";
-  return s;
+}
+
+function saveChat(chat: ChatEntry[]) {
+  try {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(chat.slice(-30)));
+  } catch {
+    /* private mode or storage full — the chat just won't persist */
+  }
 }
 
 function AiAssistant() {
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [docs, setDocs] = useState<IndexedDoc[] | null>(null);
-  const [indexError, setIndexError] = useState<string | null>(null);
+  const [chat, setChat] = useState<ChatEntry[]>([]);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
-  // Lazy-load the static search index the first time the panel opens.
+  const loadedRef = useRef(false);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  // Saved only after the stored chat was loaded (on first open), so an
+  // unopened panel never wipes it.
   useEffect(() => {
-    if (!open || docs || indexError) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch("/search-index.json");
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = (await res.json()) as { docs: IndexedDoc[] };
-        if (!cancelled) setDocs(json.docs || []);
-      } catch (e) {
-        if (!cancelled) {
-          setIndexError(e instanceof Error ? e.message : "fetch failed");
-        }
+    if (loadedRef.current && !busy) saveChat(chat);
+  }, [chat, busy]);
+
+  function toggle() {
+    if (!loadedRef.current) {
+      loadedRef.current = true;
+      setChat(loadChat());
+    }
+    setOpen((v) => !v);
+  }
+
+  // Keep the newest message in view while an answer streams in.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [chat, open]);
+
+  useEffect(() => {
+    if (open) inputRef.current?.focus();
+  }, [open]);
+
+  const updateLast = (patch: (m: ChatEntry) => ChatEntry) =>
+    setChat((c) => (c.length ? [...c.slice(0, -1), patch(c[c.length - 1])] : c));
+
+  async function ask(text: string) {
+    const question = text.trim().slice(0, 1000);
+    if (!question || busy) return;
+    setInput("");
+    setBusy(true);
+    const history = [...chat, { role: "user" as const, content: question }];
+    setChat([...history, { role: "assistant", content: "", pending: true }]);
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          messages: history
+            .filter((m) => m.content && !m.fallback)
+            .map((m) => ({ role: m.role, content: m.content })),
+        }),
+        signal: controller.signal,
+      });
+
+      if ((res.headers.get("content-type") || "").includes("application/json")) {
+        const data = (await res.json()) as {
+          fallback?: boolean;
+          reason?: string;
+          sources?: ChatSource[];
+          error?: string;
+        };
+        const sources = data.sources ?? [];
+        updateLast(() => ({
+          role: "assistant",
+          content: sources.length
+            ? FALLBACK_TEXT[data.reason ?? ""] ?? FALLBACK_TEXT.default
+            : NO_PAGES_TEXT,
+          sources,
+          fallback: data.reason ?? "error",
+        }));
+        return;
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [open, docs, indexError]);
 
-  // Build the MiniSearch instance once docs are available. `headings`
-  // collapses to a single string so MiniSearch indexes them as one
-  // field with the requested boost.
-  const miniSearch = useMemo(() => {
-    if (!docs) return null;
-    // English stopwords pulled from queries before searching so
-    // conversational filler ("how can I…", "what is the…") doesn't
-    // drag every page in the index up the ranking.
-    // Conversational filler that should not influence ranking. Keeping
-    // this list broader than a classic stopword set deliberately —
-    // visitors type queries like "I am looking for…" / "tell me about…"
-    // / "how do I get…", and every one of those words would otherwise
-    // need to literally appear on the destination page (AND combine).
-    const STOPWORDS = new Set([
-      "a", "about", "after", "again", "all", "am", "an", "and", "any",
-      "anyone", "are", "as", "ask", "at", "be", "been", "before",
-      "being", "between", "both", "but", "by", "can", "could", "did",
-      "do", "does", "doing", "done", "each", "few", "find", "for",
-      "from", "get", "give", "go", "going", "got", "had", "has", "have",
-      "he", "help", "her", "here", "hers", "herself", "him", "himself",
-      "his", "how", "i", "id", "if", "ill", "im", "in", "info",
-      "information", "interested", "into", "is", "it", "its", "itself",
-      "ive", "just", "kindly", "know", "let", "like", "look", "looking",
-      "make", "many", "may", "me", "might", "more", "most", "much",
-      "must", "my", "myself", "need", "needed", "needs", "no", "not",
-      "now", "of", "off", "on", "once", "only", "or", "other", "our",
-      "ours", "ourselves", "out", "over", "own", "page", "pages",
-      "please", "really", "regarding", "same", "see", "seeking", "she",
-      "should", "site", "so", "some", "someone", "something", "such",
-      "tell", "thank", "thanks", "that", "the", "their", "theirs",
-      "them", "themselves", "then", "there", "these", "they", "this",
-      "those", "through", "to", "too", "under", "until", "up", "us",
-      "use", "very", "want", "was", "way", "we", "well", "were",
-      "what", "when", "where", "which", "while", "who", "whom", "why",
-      "will", "with", "would", "yes", "you", "your", "yours",
-      "yourself", "yourselves",
-    ]);
-    const processTerm = (term: string) => {
-      const t = term.toLowerCase();
-      if (STOPWORDS.has(t)) return null;
-      return t;
-    };
-
-    const ms = new MiniSearch<IndexedDocFlat>({
-      fields: ["title", "keywords", "headings", "body"],
-      storeFields: ["route", "title", "body"],
-      processTerm,
-      searchOptions: {
-        // title and keywords are highest signal — boost them so a hit
-        // on "donate" via keywords ranks above any incidental mention.
-        boost: { title: 4, keywords: 3, headings: 2 },
-        prefix: true,
-        fuzzy: 0.2,
-        // AND so every non-stopword term must match — gives precise
-        // results once filler words are stripped.
-        combineWith: "AND",
-        processTerm,
-      },
-    });
-    // Build a route → keywords lookup from the curated GUIDE_ITEMS so
-    // we can graft those synonyms onto the matching indexed doc.
-    const keywordsByRoute = new Map<string, string>();
-    for (const it of GUIDE_ITEMS) {
-      if (it.keywords) keywordsByRoute.set(it.href, it.keywords);
+      let sources: ChatSource[] = [];
+      try {
+        sources = JSON.parse(decodeURIComponent(res.headers.get("x-chat-sources") || "%5B%5D"));
+      } catch {
+        /* sources are optional */
+      }
+      const reader = res.body?.getReader();
+      if (!reader) throw new Error("No response");
+      const decoder = new TextDecoder();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = decoder.decode(value, { stream: true });
+        updateLast((m) => ({ ...m, content: m.content + chunk }));
+      }
+      updateLast((m) => ({ ...m, pending: false, sources }));
+    } catch (err) {
+      if ((err as Error).name === "AbortError") return;
+      updateLast((m) => ({
+        role: "assistant",
+        content: m.content
+          ? m.content + "\n\nSorry, the answer was cut off. Please try again."
+          : "Sorry, I couldn't connect. Please check your internet connection and try again.",
+        sources: m.sources,
+      }));
+    } finally {
+      abortRef.current = null;
+      setBusy(false);
     }
-    ms.addAll(
-      docs.map((d, i) => ({
-        id: i,
-        route: d.route,
-        title: d.title,
-        headings: d.headings.join(" "),
-        body: d.body,
-        keywords: keywordsByRoute.get(d.route) || "",
-      }))
-    );
-    return ms;
-  }, [docs]);
+  }
 
-  const q = query.trim();
-  const hits: Hit[] = useMemo(() => {
-    if (!q) return [];
-    if (!miniSearch) return [];
-    type Raw = SearchResult & { route: string; title: string; body: string };
-    // Start strict (AND) for precise queries like "career" or
-    // "annual report". If that returns nothing — common with natural-
-    // language phrasing where some words simply don't appear on the
-    // destination page — fall back to OR so the highest-scoring page
-    // still wins on field boost (title/keywords).
-    let raw = miniSearch.search(q).slice(0, 6) as Raw[];
-    if (raw.length === 0) {
-      raw = miniSearch.search(q, { combineWith: "OR" }).slice(0, 6) as Raw[];
-    }
-    return raw.map((r) => ({
-      route: r.route,
-      title: r.title,
-      snippet: buildSnippet(r.body, r.terms || []),
-      score: r.score,
-    }));
-  }, [q, miniSearch]);
+  function clearChat() {
+    abortRef.current?.abort();
+    setBusy(false);
+    setChat([]);
+    inputRef.current?.focus();
+  }
 
   return (
     <>
-      {/* Mobile-only blurred backdrop. Sits behind the panel so the
-          page underneath softly defocuses while the Assistant is open;
-          clicking it dismisses the panel. Skipped on sm+ where the
-          panel is small enough that a backdrop would feel heavy. */}
+      {/* Mobile-only blurred backdrop; tapping it closes the panel. */}
       {open && (
         <div
           aria-hidden
@@ -422,134 +376,193 @@ function AiAssistant() {
           className="fixed inset-0 z-30 bg-black/30 backdrop-blur-sm animate-fade-up sm:hidden"
         />
       )}
-    <div className="fixed bottom-6 right-6 z-40">
-      {/* Panel */}
-      {open && (
-        <div
-          role="dialog"
-          aria-label="GuruJal Assistant"
-          className="absolute bottom-20 right-0 w-[22rem] max-w-[calc(100vw-3rem)] overflow-hidden rounded-2xl bg-white shadow-2xl shadow-black/20 ring-1 ring-brand-soft animate-fade-up"
-        >
-          <div className="relative flex items-center gap-3 bg-gradient-to-br from-brand-primary via-brand-teal to-brand-accent p-4 text-white">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20 ring-1 ring-white/30 backdrop-blur">
-              <GuruJalGlyph className="h-6 w-6" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold">GuruJal Assistant</div>
-              <div className="text-[11px] text-white/80">
-                Find your way around the site.
+      <div className="fixed bottom-6 right-6 z-40">
+        {open && (
+          <div
+            role="dialog"
+            aria-label="GuruJal Assistant"
+            className="absolute bottom-20 right-0 flex max-h-[min(36rem,calc(100dvh-8rem))] w-[24rem] max-w-[calc(100vw-3rem)] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl shadow-black/20 ring-1 ring-brand-soft animate-fade-up"
+          >
+            <div className="relative flex shrink-0 items-center gap-3 bg-gradient-to-br from-brand-primary via-brand-teal to-brand-accent p-4 text-white">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20 ring-1 ring-white/30 backdrop-blur">
+                <GuruJalGlyph className="h-6 w-6" />
               </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold">GuruJal Assistant</div>
+                <div className="text-[11px] text-white/80">
+                  Ask anything about GuruJal and our work.
+                </div>
+              </div>
+              {chat.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearChat}
+                  className="rounded-full px-2 py-1 text-[11px] font-semibold text-white/85 transition hover:bg-white/20 hover:text-white"
+                >
+                  New chat
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close assistant"
+                className="rounded-full p-1 text-white/85 transition hover:bg-white/20 hover:text-white"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label="Close assistant"
-              className="rounded-full p-1 text-white/85 transition hover:bg-white/20 hover:text-white"
+
+            <div
+              ref={scrollRef}
+              aria-live="polite"
+              className="min-h-[12rem] flex-1 space-y-3 overflow-y-auto p-4 [scrollbar-width:thin]"
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden
-              >
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            </button>
-          </div>
-
-          <div className="space-y-3 p-4">
-            <div className="relative">
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search the site (e.g. donate, ponds, careers)"
-                aria-label="Search the site"
-                className="w-full rounded-full border border-brand-soft bg-brand-mist/40 py-2.5 pl-9 pr-3 text-sm text-brand-ink placeholder:text-brand-muted focus:border-brand-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
-              />
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand-muted"
-              >
-                <circle cx="11" cy="11" r="7" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
-            </div>
-
-            <div className="max-h-[22rem] overflow-y-auto pr-1 [scrollbar-width:thin]">
-              {q ? (
-                /* Search mode — full-text hits ranked by MiniSearch. */
-                !miniSearch ? (
-                  <p className="px-1 py-6 text-center text-sm text-brand-muted">
-                    {indexError
-                      ? "Search index unavailable right now."
-                      : "Searching the site…"}
+              {chat.length === 0 ? (
+                <div>
+                  <p className="text-sm leading-relaxed text-brand-muted">
+                    Namaste! I can answer questions about GuruJal — our
+                    pond and eco-restoration work, programmes, events,
+                    and how you can volunteer, intern or support us. You
+                    can ask in English or Hindi.
                   </p>
-                ) : hits.length === 0 ? (
-                  <p className="px-1 py-6 text-center text-sm text-brand-muted">
-                    No matches for &ldquo;{q}&rdquo;. Try &ldquo;ponds&rdquo;,
-                    &ldquo;donate&rdquo;, or &ldquo;careers&rdquo;.
-                  </p>
-                ) : (
-                  <ul className="space-y-1">
-                    {hits.map((h) => (
-                      <SearchHit
-                        key={h.route}
-                        hit={h}
-                        onClick={() => setOpen(false)}
-                      />
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {SUGGESTIONS.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => ask(s)}
+                        className="rounded-full bg-brand-mist px-3 py-1.5 text-left text-xs font-medium text-brand-primary ring-1 ring-brand-soft transition hover:bg-brand-primary hover:text-white"
+                      >
+                        {s}
+                      </button>
                     ))}
-                  </ul>
-                )
+                  </div>
+                </div>
               ) : (
-                /* Empty-state welcome — no menu, just a prompt. */
-                <p className="px-2 py-4 text-sm leading-relaxed text-brand-muted">
-                  How can I help you? Type anything you would like to know
-                  about GuruJal and I will help you navigate across our
-                  website.
-                </p>
+                chat.map((m, i) => (
+                  <ChatBubble key={i} entry={m} onNavigate={() => setOpen(false)} />
+                ))
               )}
             </div>
-          </div>
-        </div>
-      )}
 
-      {/* Trigger */}
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-label="Open GuruJal Assistant"
-        aria-expanded={open}
-        className="group relative inline-flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-brand-primary via-brand-teal to-brand-accent text-white shadow-xl shadow-brand-primary/30 transition hover:scale-105 hover:shadow-2xl"
-      >
-        {/* Soft pulse halo */}
-        <span
-          aria-hidden
-          className="absolute inset-0 -z-10 animate-ping-slow rounded-full bg-brand-accent/40"
-        />
-        <GuruJalGlyph className="h-8 w-8 transition group-hover:rotate-12" />
-        {/* Status dot */}
-        <span
-          aria-hidden
-          className="absolute right-1 top-1 inline-flex h-3 w-3 items-center justify-center rounded-full bg-brand-green ring-2 ring-white"
-        />
-      </button>
-    </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                ask(input);
+              }}
+              className="shrink-0 border-t border-brand-soft p-3"
+            >
+              <div className="flex items-end gap-2">
+                <textarea
+                  ref={inputRef}
+                  rows={1}
+                  value={input}
+                  maxLength={1000}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      ask(input);
+                    }
+                  }}
+                  placeholder="Ask a question…"
+                  aria-label="Ask the GuruJal Assistant a question"
+                  className="max-h-28 min-h-[2.5rem] flex-1 resize-none rounded-2xl border border-brand-soft bg-brand-mist/40 px-4 py-2.5 text-sm text-brand-ink placeholder:text-brand-muted focus:border-brand-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+                />
+                <button
+                  type="submit"
+                  disabled={busy || !input.trim()}
+                  aria-label="Send"
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-primary text-white transition hover:bg-brand-teal-dark disabled:opacity-40"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <line x1="22" y1="2" x2="11" y2="13" />
+                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                  </svg>
+                </button>
+              </div>
+              <p className="mt-1.5 px-1 text-[10px] leading-snug text-brand-muted">
+                AI answers from our website and can make mistakes. Please
+                check the linked pages.
+              </p>
+            </form>
+          </div>
+        )}
+
+        {/* Trigger */}
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label="Open GuruJal Assistant"
+          aria-expanded={open}
+          className="group relative inline-flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-brand-primary via-brand-teal to-brand-accent text-white shadow-xl shadow-brand-primary/30 transition hover:scale-105 hover:shadow-2xl"
+        >
+          {/* Soft pulse halo */}
+          <span aria-hidden className="absolute inset-0 -z-10 animate-ping-slow rounded-full bg-brand-accent/40" />
+          <GuruJalGlyph className="h-8 w-8 transition group-hover:rotate-12" />
+          {/* Status dot */}
+          <span aria-hidden className="absolute right-1 top-1 inline-flex h-3 w-3 items-center justify-center rounded-full bg-brand-green ring-2 ring-white" />
+        </button>
+      </div>
     </>
+  );
+}
+
+function ChatBubble({ entry, onNavigate }: { entry: ChatEntry; onNavigate: () => void }) {
+  if (entry.role === "user") {
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-brand-primary px-3.5 py-2 text-sm leading-relaxed text-white">
+          {entry.content}
+        </div>
+      </div>
+    );
+  }
+  // AI answers link pages inline; show a few related pages under them.
+  // Search fallbacks list their pages with a snippet.
+  const sources = entry.sources ?? [];
+  return (
+    <div className="flex justify-start">
+      <div className="max-w-[92%] space-y-2">
+        <div className="break-words rounded-2xl rounded-bl-md bg-brand-mist px-3.5 py-2.5 text-sm leading-relaxed text-brand-ink">
+          {entry.pending && !entry.content ? (
+            <span className="inline-flex gap-1 py-1" aria-label="Thinking">
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-primary/60" />
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-primary/60 [animation-delay:150ms]" />
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-primary/60 [animation-delay:300ms]" />
+            </span>
+          ) : (
+            <ChatMarkdown text={entry.content} onNavigate={onNavigate} />
+          )}
+        </div>
+        {entry.fallback && sources.length > 0 ? (
+          <ul className="space-y-1">
+            {sources.map((s) => (
+              <SearchHit key={s.route} hit={s} onClick={onNavigate} />
+            ))}
+          </ul>
+        ) : (
+          !entry.pending &&
+          sources.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pl-1">
+              {sources.slice(0, 3).map((s) => (
+                <a
+                  key={s.route}
+                  href={s.route}
+                  onClick={onNavigate}
+                  className="max-w-full truncate rounded-full bg-white px-2.5 py-1 text-[11px] font-medium text-brand-primary ring-1 ring-brand-soft transition hover:bg-brand-mist"
+                >
+                  {s.title} →
+                </a>
+              ))}
+            </div>
+          )
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -557,7 +570,7 @@ function SearchHit({
   hit,
   onClick,
 }: {
-  hit: Hit;
+  hit: ChatSource;
   onClick: () => void;
 }) {
   return (
@@ -565,7 +578,7 @@ function SearchHit({
       <a
         href={hit.route}
         onClick={onClick}
-        className="group block rounded-lg px-3 py-2.5 transition hover:bg-brand-mist"
+        className="group block rounded-lg bg-white px-3 py-2.5 ring-1 ring-brand-soft transition hover:bg-brand-mist"
       >
         <div className="flex items-center justify-between gap-3">
           <span className="truncate text-sm font-semibold text-brand-ink">
