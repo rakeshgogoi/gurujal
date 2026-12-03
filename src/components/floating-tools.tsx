@@ -485,8 +485,8 @@ function AiAssistant() {
                 </button>
               </div>
               <p className="mt-1.5 px-1 text-[10px] leading-snug text-brand-muted">
-                AI answers from our website and can make mistakes. Please
-                check the linked pages.
+                Answers may contain errors. Check the linked pages for more
+                info.
               </p>
             </form>
           </div>
