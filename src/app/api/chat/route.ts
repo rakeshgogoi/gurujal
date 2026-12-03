@@ -90,6 +90,25 @@ function visitorKey(request: Request): string {
   return fwd?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "unknown";
 }
 
+/**
+ * The key as pasted into Vercel, minus anything that commonly sneaks in
+ * with it: spaces or line breaks, surrounding quotes, or a leading
+ * "ANTHROPIC_API_KEY=" copied from a .env file.
+ */
+function apiKey(): string {
+  return (process.env.ANTHROPIC_API_KEY ?? "")
+    .trim()
+    .replace(/^ANTHROPIC_API_KEY\s*=\s*/, "")
+    .replace(/^["']|["']$/g, "")
+    .replace(/\s+/g, "");
+}
+
+/** Shape of the key for error reports — never the key itself. */
+function keyShape(key: string): string {
+  const kind = key.match(/^sk-ant-[a-z]+\d*/)?.[0] ?? "not an sk-ant- key";
+  return `key: ${kind}, ${key.length} characters`;
+}
+
 let client: Anthropic | null = null;
 
 export async function POST(request: Request) {
@@ -105,7 +124,8 @@ export async function POST(request: Request) {
   }
   const question = messages[messages.length - 1].content;
 
-  if (!process.env.ANTHROPIC_API_KEY) return fallback("not-configured", question);
+  const key = apiKey();
+  if (!key) return fallback("not-configured", question);
   if (!allowVisitor(visitorKey(request))) return fallback("too-fast", question, 429);
   if (!(await takeMonthlyQuota())) return fallback("monthly-limit", question);
 
@@ -122,7 +142,13 @@ export async function POST(request: Request) {
       ? `Website pages that may help with this question:\n${formatPages(pages)}\n\n`
       : "") + `Today's date: ${today}.\n\nVisitor's question: ${question}`;
 
-  client ??= new Anthropic({ maxRetries: 1, timeout: 45_000 });
+  client ??= new Anthropic({
+    apiKey: key,
+    // The standard API-key header, alongside the SDK's own.
+    defaultHeaders: { "x-api-key": key },
+    maxRetries: 1,
+    timeout: 45_000,
+  });
   const stream = client.messages.stream({
     model: MODEL,
     max_tokens: 1500,
@@ -152,7 +178,8 @@ export async function POST(request: Request) {
       err instanceof Anthropic.APIError
         ? `${err.status ?? ""} ${(err.error as { error?: { type?: string } } | undefined)?.error?.type ?? err.name}`.trim()
         : (err as Error).name;
-    return fallback("unavailable", question, 200, detail);
+    const shape = err instanceof Anthropic.AuthenticationError ? ` (${keyShape(key)})` : "";
+    return fallback("unavailable", question, 200, detail + shape);
   }
 
   const sources: Source[] = pages.map((p) => ({ route: p.route, title: p.name || p.title }));
