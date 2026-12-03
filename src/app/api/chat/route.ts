@@ -76,13 +76,13 @@ function readMessages(raw: unknown): ChatMessage[] | null {
   return messages;
 }
 
-function fallback(reason: string, query: string, status = 200) {
+function fallback(reason: string, query: string, status = 200, detail?: string) {
   const sources: Source[] = searchOnly(query).map((h) => ({
     route: h.route,
     title: h.name || h.title,
     snippet: buildSnippet(h.body, h.terms),
   }));
-  return NextResponse.json({ fallback: true, reason, sources }, { status });
+  return NextResponse.json({ fallback: true, reason, detail, sources }, { status });
 }
 
 function visitorKey(request: Request): string {
@@ -146,7 +146,13 @@ export async function POST(request: Request) {
     } else {
       console.error("[chatbot] API error", err);
     }
-    return fallback("unavailable", question);
+    // The HTTP status and error type (e.g. "401 authentication_error")
+    // say what to fix without revealing anything secret.
+    const detail =
+      err instanceof Anthropic.APIError
+        ? `${err.status ?? ""} ${(err.error as { error?: { type?: string } } | undefined)?.error?.type ?? err.name}`.trim()
+        : (err as Error).name;
+    return fallback("unavailable", question, 200, detail);
   }
 
   const sources: Source[] = pages.map((p) => ({ route: p.route, title: p.name || p.title }));
