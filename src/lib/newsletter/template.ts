@@ -72,7 +72,9 @@ const NOT_A_PERSON = new Set(
     "consultancy consulting consultants residents welfare apartments apartment city sciences " +
     "science agriculture agricultural horticulture forestry education environment environmental " +
     "climate party nigam municipal panchayat govt government district region regional state " +
-    "vidyalaya vishwavidyalaya vidyapeeth forum congress graphics " +
+    "vidyalaya vishwavidyalaya vidyapeeth forum congress graphics parishad sangh samiti " +
+    "udyog alumnus alternatives resort nature accounts plant member greens innovations " +
+    "innovation partnership partners ventures safety " +
     // roles and generic mailboxes
     "admin administrator office officer secretary director manager management communications " +
     "contact info hr intern interns support sales marketing enquiry enquiries team desk " +
