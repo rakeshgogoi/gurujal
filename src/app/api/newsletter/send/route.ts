@@ -168,14 +168,14 @@ export async function POST(request: Request) {
       await transporter.sendMail({
         from: config.from,
         to: email,
-        replyTo: config.user,
+        replyTo: config.replyTo,
         subject,
         html: renderNewsletterHtml(content, { unsubscribeUrl: pageUrl, siteUrl: config.siteUrl, name }),
         text: renderNewsletterText(content, { unsubscribeUrl: pageUrl, siteUrl: config.siteUrl, name }),
         headers: {
           // Lets Gmail / Outlook / Yahoo show their own "Unsubscribe"
           // button, which posts straight to our one-click endpoint.
-          "List-Unsubscribe": `<${unsubscribeOneClickUrl(email)}>, <mailto:${config.user}?subject=Unsubscribe>`,
+          "List-Unsubscribe": `<${unsubscribeOneClickUrl(email)}>, <mailto:${config.replyTo}?subject=Unsubscribe>`,
           "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
         },
       });

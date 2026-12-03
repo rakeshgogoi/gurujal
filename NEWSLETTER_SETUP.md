@@ -1,10 +1,11 @@
 # Newsletter sender — setup and use
 
-GuruJal sends its newsletter straight from the website, through the
-**communications@gurujal.org** mailbox. No newsletter service
-(Brevo, Mailchimp…) is involved: the website logs in to the mailbox
-the same way Outlook or a phone's mail app does, and sends one
-personal email per contact.
+GuruJal sends its newsletter straight from the website. Every email
+shows **GuruJal** as the sender name, carries the team signature, and
+replies go to communications@gurujal.org. The website sends one
+personal email per contact through a sending account: either
+**Resend** (already used by the Contact Us form — no mailbox needed)
+or any mailbox GuruJal owns.
 
 - **Sender page:** <https://www.gurujal.org/admin/newsletter> (password protected,
   not linked anywhere, hidden from Google)
@@ -14,11 +15,29 @@ personal email per contact.
 
 ---
 
-## 1. Create an app password for communications@gurujal.org
+## 1. Choose the sending account
 
-The website needs the mailbox's login. Most providers require an
-**app password** (a separate password just for this) rather than the
-normal one. Do the steps for whichever provider runs GuruJal's email.
+### Option A — Resend (simplest: nothing to set up on a mailbox)
+
+The Contact Us form already uses Resend, so gurujal.org may already
+be verified there (see CONTACT_FORM_SETUP.md).
+
+1. resend.com → **Domains**: check `gurujal.org` shows **Verified**.
+2. **API Keys → Create API Key** (Sending access). Copy it.
+3. Settings: `SMTP_HOST=smtp.resend.com`, `SMTP_PORT=465`,
+   `SMTP_USER=resend`, `SMTP_PASS=<the API key>`,
+   `NEWSLETTER_FROM=newsletter@gurujal.org`.
+4. Check the plan: Resend's free plan allows only a small number of
+   emails a day and a month (at the time of writing 100/day, 3,000/month).
+   Sending ~4,800 at once needs a paid plan for that month — or set the
+   page's daily limit to 100 and let it run over several weeks.
+
+### Option B — a mailbox GuruJal owns (communications@ or any other)
+
+The website logs in to the mailbox like a phone's mail app does. Most
+providers require an **app password** (a separate password just for
+this) rather than the normal one. `NEWSLETTER_FROM` is then that same
+mailbox address.
 
 **Google Workspace (Gmail)**
 1. Sign in to <https://myaccount.google.com> as communications@gurujal.org.
@@ -49,13 +68,14 @@ for **Production**:
 
 | Name | Value |
 | --- | --- |
-| `SMTP_HOST` | from step 1, e.g. `smtp.gmail.com` |
+| `SMTP_HOST` | from step 1, e.g. `smtp.resend.com` or `smtp.gmail.com` |
 | `SMTP_PORT` | `465` (or `587` for Microsoft 365) |
-| `SMTP_USER` | `communications@gurujal.org` |
-| `SMTP_PASS` | the app password from step 1 |
+| `SMTP_USER` | `resend` (Resend) or the mailbox address |
+| `SMTP_PASS` | the Resend API key or the mailbox's app password |
+| `NEWSLETTER_FROM` | the sender address, e.g. `newsletter@gurujal.org` (the name shown is always "GuruJal") |
+| `NEWSLETTER_REPLY_TO` | optional — where replies go; default `communications@gurujal.org` |
 | `NEWSLETTER_ADMIN_PASSWORD` | a strong password the comms team will use to open the sender page |
 | `NEWSLETTER_SECRET` | a long random string (40+ characters). It signs the unsubscribe links — **never change it** after a newsletter has gone out, or old unsubscribe links stop working |
-| `NEWSLETTER_FROM` | optional — defaults to `GuruJal <communications@gurujal.org>` |
 
 `SANITY_WRITE_TOKEN` is already set for the publication forms; the
 newsletter uses it too.

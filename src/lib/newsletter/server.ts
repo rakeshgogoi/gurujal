@@ -8,12 +8,15 @@
  * the site's existing Sanity dataset as `newsletterUnsubscribe` docs.
  *
  * Environment variables (Vercel → Settings → Environment Variables):
- *   SMTP_HOST                   e.g. smtp.gmail.com / smtp.office365.com
+ *   SMTP_HOST                   e.g. smtp.resend.com / smtp.gmail.com
  *   SMTP_PORT                   465 (SSL) or 587 (STARTTLS); default 465
- *   SMTP_USER                   communications@gurujal.org
- *   SMTP_PASS                   the mailbox's app password
- *   NEWSLETTER_FROM             optional, default
- *                               "GuruJal <communications@gurujal.org>"
+ *   SMTP_USER                   the login name ("resend" for Resend,
+ *                               the email address for a mailbox)
+ *   SMTP_PASS                   the API key / app password
+ *   NEWSLETTER_FROM             sender address, e.g. newsletter@gurujal.org
+ *                               (defaults to SMTP_USER when that is an
+ *                               address). The sender name is always "GuruJal".
+ *   NEWSLETTER_REPLY_TO         optional, default communications@gurujal.org
  *   NEWSLETTER_ADMIN_PASSWORD   password for /admin/newsletter
  *   NEWSLETTER_SECRET           long random string that signs
  *                               unsubscribe links (never change it
@@ -34,12 +37,21 @@ export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function newsletterConfig() {
   const user = process.env.SMTP_USER ?? "";
+  // NEWSLETTER_FROM may be a bare address or "Name <address>"; either
+  // way the email shows "GuruJal" as the sender name.
+  const fromSetting = process.env.NEWSLETTER_FROM ?? "";
+  const fromAddress =
+    fromSetting.match(/<([^>]+)>/)?.[1]?.trim() ||
+    fromSetting.trim() ||
+    (user.includes("@") ? user : "");
   return {
     host: process.env.SMTP_HOST ?? "",
     port: Number(process.env.SMTP_PORT || 465),
     user,
     pass: process.env.SMTP_PASS ?? "",
-    from: process.env.NEWSLETTER_FROM || (user ? `GuruJal <${user}>` : ""),
+    fromAddress,
+    from: fromAddress ? `GuruJal <${fromAddress}>` : "",
+    replyTo: process.env.NEWSLETTER_REPLY_TO || "communications@gurujal.org",
     adminPassword: process.env.NEWSLETTER_ADMIN_PASSWORD ?? "",
     secret: process.env.NEWSLETTER_SECRET ?? "",
     siteUrl: (process.env.NEWSLETTER_SITE_URL || SITE_URL).replace(/\/$/, ""),
@@ -52,6 +64,7 @@ export function missingSettings(): string[] {
   const missing: string[] = [];
   if (!c.host) missing.push("SMTP_HOST");
   if (!c.user) missing.push("SMTP_USER");
+  if (!EMAIL_RE.test(c.fromAddress)) missing.push("NEWSLETTER_FROM");
   if (!c.pass) missing.push("SMTP_PASS");
   if (!c.adminPassword) missing.push("NEWSLETTER_ADMIN_PASSWORD");
   if (!c.secret) missing.push("NEWSLETTER_SECRET");
