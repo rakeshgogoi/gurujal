@@ -13,7 +13,8 @@
  * { fallback: true, reason, sources } so the widget can show matching
  * pages from the site search, like it did before the chatbot.
  *
- * Settings: ANTHROPIC_API_KEY (required), CHATBOT_MONTHLY_LIMIT
+ * Settings: GURUJAL_ANTHROPIC_KEY (required; ANTHROPIC_API_KEY is used
+ * only if it isn't set), CHATBOT_MONTHLY_LIMIT
  * (optional). See CHATBOT_SETUP.md.
  */
 import Anthropic from "@anthropic-ai/sdk";
@@ -93,12 +94,18 @@ function visitorKey(request: Request): string {
 /**
  * The key as pasted into Vercel, minus anything that commonly sneaks in
  * with it: spaces or line breaks, surrounding quotes, or a leading
- * "ANTHROPIC_API_KEY=" copied from a .env file.
+ * "NAME=" copied from a .env file.
+ *
+ * GURUJAL_ANTHROPIC_KEY comes first: a name only this site uses, so a
+ * team-wide variable or an integration that sets ANTHROPIC_API_KEY
+ * can't override it.
  */
+const KEY_VAR = process.env.GURUJAL_ANTHROPIC_KEY ? "GURUJAL_ANTHROPIC_KEY" : "ANTHROPIC_API_KEY";
+
 function apiKey(): string {
-  return (process.env.ANTHROPIC_API_KEY ?? "")
+  return (process.env[KEY_VAR] ?? "")
     .trim()
-    .replace(/^ANTHROPIC_API_KEY\s*=\s*/, "")
+    .replace(/^[A-Z_]+\s*=\s*/, "")
     .replace(/^["']|["']$/g, "")
     .replace(/\s+/g, "");
 }
@@ -106,7 +113,7 @@ function apiKey(): string {
 /** Shape of the key for error reports — never the key itself. */
 function keyShape(key: string): string {
   const kind = key.match(/^sk-ant-[a-z]+\d*/)?.[0] ?? "not an sk-ant- key";
-  return `key: ${kind}, ${key.length} characters`;
+  return `${KEY_VAR}: ${kind}, ${key.length} characters`;
 }
 
 let client: Anthropic | null = null;
@@ -144,6 +151,10 @@ export async function POST(request: Request) {
 
   client ??= new Anthropic({
     apiKey: key,
+    // Fixed, so other ANTHROPIC_* settings in the environment (another
+    // integration's token or gateway address) can't take over.
+    authToken: null,
+    baseURL: "https://api.anthropic.com",
     // The standard API-key header, alongside the SDK's own.
     defaultHeaders: { "x-api-key": key },
     maxRetries: 1,
@@ -168,7 +179,7 @@ export async function POST(request: Request) {
     first = await events.next();
   } catch (err) {
     if (err instanceof Anthropic.AuthenticationError) {
-      console.error("[chatbot] ANTHROPIC_API_KEY was rejected");
+      console.error(`[chatbot] ${KEY_VAR} was rejected`);
     } else {
       console.error("[chatbot] API error", err);
     }

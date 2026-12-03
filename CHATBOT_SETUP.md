@@ -22,7 +22,7 @@ Vercel → the gurujal project → **Settings → Environment Variables**, for *
 
 | Name | Value |
 | --- | --- |
-| `ANTHROPIC_API_KEY` | the key from step 1 |
+| `GURUJAL_ANTHROPIC_KEY` | the key from step 1 (starts with `sk-ant-api03-`). This name is used rather than `ANTHROPIC_API_KEY` so no team-wide setting or integration can override it. |
 | `CHATBOT_MONTHLY_LIMIT` | optional. Most questions answered per month; default `5000`. After that, the assistant shows page links instead of AI answers until the 1st. |
 
 Then **redeploy** (Deployments → ⋯ → Redeploy).
