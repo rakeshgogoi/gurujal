@@ -225,7 +225,15 @@ function personalise(body: string, name?: string): string {
   return body.split(NAME_MARKER).join(cleanName(name ?? "") || NAME_FALLBACK);
 }
 
-type RenderOpts = { unsubscribeUrl: string; siteUrl?: string; name?: string };
+type RenderOpts = {
+  unsubscribeUrl: string;
+  siteUrl?: string;
+  name?: string;
+  /** Where the button really links (a click-counting link); default the PDF. */
+  buttonHref?: string;
+  /** A 1×1 image that counts the open; none in previews and tests. */
+  openPixelUrl?: string;
+};
 
 export function renderNewsletterHtml(
   content: NewsletterContent,
@@ -238,7 +246,7 @@ export function renderNewsletterHtml(
     .map((p) => {
       if (p === BUTTON_MARKER) {
         buttonPlaced = true;
-        return buttonHtml(content.buttonLabel, content.buttonUrl);
+        return buttonHtml(content.buttonLabel, opts.buttonHref || content.buttonUrl);
       }
       const lines = p.split("\n").map(inlineHtml).join("<br>");
       return `<p style="margin:0 0 16px 0;font-family:${FONT};font-size:15px;line-height:1.65;color:${INK};">${lines}</p>`;
@@ -246,8 +254,11 @@ export function renderNewsletterHtml(
     .join("\n");
   const trailingButton =
     !buttonPlaced && content.buttonUrl
-      ? buttonHtml(content.buttonLabel, content.buttonUrl)
+      ? buttonHtml(content.buttonLabel, opts.buttonHref || content.buttonUrl)
       : "";
+  const pixel = opts.openPixelUrl
+    ? `<img src="${escapeHtml(opts.openPixelUrl)}" width="1" height="1" alt="" style="display:block;border:0;width:1px;height:1px;">`
+    : "";
 
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(content.subject)}</title></head>
@@ -266,6 +277,7 @@ ${signatureHtml(siteUrl)}
 <a href="${escapeHtml(opts.unsubscribeUrl)}" target="_blank" style="color:${MUTED};text-decoration:underline;">Unsubscribe</a> from GuruJal newsletters.</p>
 </td></tr>
 </table></td></tr></table>
+${pixel}
 </body></html>`;
 }
 

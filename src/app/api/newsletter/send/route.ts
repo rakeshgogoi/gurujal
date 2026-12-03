@@ -8,6 +8,8 @@
  * Body: { action: "check" } — confirms the settings and mailbox login.
  *       { action: "status", editionUrl } — addresses this edition has
  *         already been sent to (from the send log in Sanity).
+ *       { action: "stats", editionUrl } — results for an edition: who it
+ *         was sent to, opened, clicked the button, and bounced.
  *       { action: "send", content, recipients: [{ email, name }], test? }
  *         — sends one personal email per recipient ("Dear <name>,"),
  *           skipping anyone on the opt-out list and anyone this edition
@@ -24,6 +26,9 @@ import {
   checkAdminPassword,
   EMAIL_RE,
   findUnsubscribed,
+  getBouncedAddresses,
+  getEvents,
+  getSendLogStart,
   getSentAddresses,
   getTransporter,
   isHaltingError,
@@ -31,6 +36,8 @@ import {
   newsletterConfig,
   normaliseEmail,
   recordSent,
+  trackClickUrl,
+  trackOpenUrl,
   unsubscribeOneClickUrl,
   unsubscribePageUrl,
 } from "@/lib/newsletter/server";
@@ -108,6 +115,34 @@ export async function POST(request: Request) {
     return NextResponse.json({ sent: [...sent] });
   }
 
+  if (body.action === "stats") {
+    const editionUrl = typeof body.editionUrl === "string" ? body.editionUrl.trim() : "";
+    if (!editionUrl) return NextResponse.json({ error: "No edition link." }, { status: 400 });
+    const [sent, events, start] = await Promise.all([
+      getSentAddresses(editionUrl),
+      getEvents(editionUrl),
+      getSendLogStart(editionUrl),
+    ]);
+    let bounced: string[] = [];
+    let bounceError: string | null = null;
+    if (start) {
+      try {
+        // A day's margin: notices can arrive before the log's timestamp.
+        const found = await getBouncedAddresses(new Date(start.getTime() - 86_400_000));
+        bounced = [...found].filter((e) => sent.has(e));
+      } catch (err) {
+        bounceError = `Couldn't read bounce notices from the mailbox: ${(err as Error).message}`;
+      }
+    }
+    return NextResponse.json({
+      sent: [...sent],
+      opened: events.opened.filter((e) => sent.has(e)),
+      clicked: events.clicked.filter((e) => sent.has(e)),
+      bounced,
+      bounceError,
+    });
+  }
+
   if (body.action !== "send") {
     return NextResponse.json({ error: "Unknown action." }, { status: 400 });
   }
@@ -164,13 +199,21 @@ export async function POST(request: Request) {
       continue;
     }
     const pageUrl = unsubscribePageUrl(email);
+    // Tests aren't counted in the results.
+    const tracking =
+      isTest || !content.buttonUrl
+        ? {}
+        : {
+            buttonHref: trackClickUrl(edition, email, content.buttonUrl),
+            openPixelUrl: trackOpenUrl(edition, email),
+          };
     try {
       await transporter.sendMail({
         from: config.from,
         to: email,
         replyTo: config.replyTo,
         subject,
-        html: renderNewsletterHtml(content, { unsubscribeUrl: pageUrl, siteUrl: config.siteUrl, name }),
+        html: renderNewsletterHtml(content, { unsubscribeUrl: pageUrl, siteUrl: config.siteUrl, name, ...tracking }),
         text: renderNewsletterText(content, { unsubscribeUrl: pageUrl, siteUrl: config.siteUrl, name }),
         headers: {
           // Lets Gmail / Outlook / Yahoo show their own "Unsubscribe"

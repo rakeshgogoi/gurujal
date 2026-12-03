@@ -116,6 +116,32 @@ same edition twice** — even if you resume from a different computer.
 An edition is identified by its PDF link, so each new edition needs its
 own PDF link.
 
+### Watching progress
+
+While it sends, step 4 on the page shows **Sent / Unsubscribed (skipped) /
+Failed / Still to send**, a progress bar and **Sent today**, updating
+after every batch of 10. **Download report (CSV)** lists every address
+with its status.
+
+### Results: delivered, opened, clicked
+
+Step 5, **Results**, shows for the edition (identified by its PDF link):
+
+- **Sent**: emails the site handed to the mailbox.
+- **Bounced**: addresses whose delivery-failure notice came back to the
+  sending mailbox. The site reads these notices itself over IMAP, with
+  the same login as sending (Google Workspace allows this by default).
+- **Delivered**: sent minus bounced.
+- **Opened**: people whose email loaded its images (or who clicked).
+  Approximate: image blocking hides some opens, and Apple Mail can
+  count some on its own.
+- **Clicked the button**: people who opened the PDF from the email. Exact.
+
+Press **Refresh** to update; opens and clicks keep coming in for days.
+**Download results (CSV)** gives the same per address. Test emails are
+not counted. Opens and clicks are stored in Sanity as private
+`newsletterEvent` records.
+
 ### Unsubscribes
 
 Every email has an **Unsubscribe** link, and Gmail/Outlook/Yahoo also

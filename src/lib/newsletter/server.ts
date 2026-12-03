@@ -222,3 +222,147 @@ export function isHaltingError(err: unknown): boolean {
   if (e?.responseCode === 421 || e?.responseCode === 454 || e?.responseCode === 535) return true;
   return /quota|limit exceeded|rate limit|too many|sending limit|daily user sending/.test(msg);
 }
+
+/* ---------- Analytics: opens, clicks, bounces ----------
+ * Each email carries a 1×1 image (opens) and a button link that passes
+ * through the site (clicks), both signed so nobody can fake them. The
+ * first open/click per address per edition is stored in Sanity as a
+ * private `newsletterEvent` document. Bounces are read from the
+ * sending mailbox's inbox over IMAP with the same login as SMTP.
+ */
+
+/** Short id for an edition (the same hash the send log uses). */
+export function editionKey(editionUrl: string): string {
+  return createHash("sha256").update(editionUrl).digest("hex").slice(0, 32);
+}
+
+type TrackKind = "open" | "click";
+
+function signTrack(kind: TrackKind, ed: string, email: string, url = ""): string {
+  return createHmac("sha256", newsletterConfig().secret)
+    .update(`${kind}|${ed}|${normaliseEmail(email)}|${url}`)
+    .digest("base64url")
+    .slice(0, 24);
+}
+
+export function trackOpenUrl(editionUrl: string, email: string): string {
+  const ed = editionKey(editionUrl);
+  const e = Buffer.from(normaliseEmail(email)).toString("base64url");
+  return `${newsletterConfig().siteUrl}/api/newsletter/open?ed=${ed}&e=${e}&t=${signTrack("open", ed, email)}`;
+}
+
+export function trackClickUrl(editionUrl: string, email: string, url: string): string {
+  const ed = editionKey(editionUrl);
+  const e = Buffer.from(normaliseEmail(email)).toString("base64url");
+  const u = encodeURIComponent(url);
+  return `${newsletterConfig().siteUrl}/api/newsletter/click?ed=${ed}&e=${e}&u=${u}&t=${signTrack("click", ed, email, url)}`;
+}
+
+/** The email the tracking link belongs to, or null if it's not genuine. */
+export function verifyTrack(
+  kind: TrackKind,
+  ed: string | null,
+  e: string | null,
+  t: string | null,
+  url = ""
+): string | null {
+  if (!ed || !e || !t || !/^[0-9a-f]{32}$/.test(ed) || !newsletterConfig().secret) return null;
+  const email = Buffer.from(e, "base64url").toString("utf8");
+  if (!EMAIL_RE.test(email)) return null;
+  const expected = Buffer.from(signTrack(kind, ed, email, url));
+  const given = Buffer.from(t);
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
+  return normaliseEmail(email);
+}
+
+/** Records the first open/click of an edition by an address (idempotent). */
+export async function recordEvent(kind: TrackKind, ed: string, email: string): Promise<void> {
+  const who = createHash("sha256").update(email).digest("hex").slice(0, 24);
+  await getSanityServerClient().createIfNotExists({
+    _id: `newsletter.${kind}.${ed}.${who}`,
+    _type: "newsletterEvent",
+    kind,
+    edition: ed,
+    email,
+    at: new Date().toISOString(),
+  });
+}
+
+export async function getEvents(
+  editionUrl: string
+): Promise<{ opened: string[]; clicked: string[] }> {
+  const rows = await getSanityServerClient().fetch<{ kind: TrackKind; email: string }[]>(
+    `*[_type == "newsletterEvent" && edition == $ed]{kind, email}`,
+    { ed: editionKey(editionUrl) }
+  );
+  return {
+    opened: rows.filter((r) => r.kind === "open").map((r) => r.email),
+    clicked: rows.filter((r) => r.kind === "click").map((r) => r.email),
+  };
+}
+
+/**
+ * Addresses that bounced: reads the delivery-failure notices that
+ * came back to the sending mailbox. Only works for mailboxes with IMAP
+ * (Google Workspace: on by default; IMAP_HOST overrides the server).
+ */
+export async function getBouncedAddresses(since: Date): Promise<Set<string>> {
+  const c = newsletterConfig();
+  const host =
+    process.env.IMAP_HOST ||
+    (c.host === "smtp.gmail.com" ? "imap.gmail.com" : c.host.replace(/^smtp(out)?\./, "imap."));
+  const { ImapFlow } = await import("imapflow");
+  const client = new ImapFlow({
+    host,
+    port: 993,
+    secure: true,
+    auth: { user: c.user, pass: c.pass },
+    logger: false,
+  });
+  const bounced = new Set<string>();
+  await client.connect();
+  try {
+    // Gmail's "All Mail" also catches notices that were archived.
+    const boxes = await client.list();
+    const all = boxes.find((b) => b.specialUse === "\\All")?.path ?? "INBOX";
+    const lock = await client.getMailboxLock(all);
+    try {
+      const uids = await client.search(
+        {
+          since,
+          or: [{ from: "mailer-daemon" }, { from: "postmaster" }, { subject: "Delivery Status Notification" }, { subject: "Undeliver" }],
+        },
+        { uid: true }
+      );
+      const list = (uids || []).slice(-3000);
+      if (list.length) {
+        for await (const msg of client.fetch(list, { source: { maxLength: 20000 } }, { uid: true })) {
+          const text = msg.source?.toString("utf8") ?? "";
+          const found = [
+            ...text.matchAll(/X-Failed-Recipients:\s*([^\r\n]+)/gi),
+            ...text.matchAll(/Final-Recipient:\s*rfc822;\s*<?([^\s>]+)/gi),
+          ];
+          for (const m of found) {
+            for (const addr of m[1].split(",")) {
+              const a = normaliseEmail(addr.replace(/[<>]/g, ""));
+              if (EMAIL_RE.test(a)) bounced.add(a);
+            }
+          }
+        }
+      }
+    } finally {
+      lock.release();
+    }
+  } finally {
+    await client.logout().catch(() => {});
+  }
+  return bounced;
+}
+
+/** When this edition's send log was started (for the bounce search). */
+export async function getSendLogStart(editionUrl: string): Promise<Date | null> {
+  const doc = await getSanityServerClient().getDocument<{ _createdAt?: string }>(
+    `newsletter.sendlog.${editionKey(editionUrl)}`
+  );
+  return doc?._createdAt ? new Date(doc._createdAt) : null;
+}

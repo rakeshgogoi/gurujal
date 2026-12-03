@@ -187,6 +187,11 @@ export function NewsletterConsole() {
   const [runMessage, setRunMessage] = useState<{ tone: "info" | "ok" | "warn" | "error"; text: string } | null>(null);
   const runningRef = useRef(false);
 
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [statsAt, setStatsAt] = useState<Date | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [statsError, setStatsError] = useState("");
+
   // Restore draft + session password.
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- one-time restore from browser storage after mount */
@@ -446,6 +451,45 @@ export function NewsletterConsole() {
     URL.revokeObjectURL(a.href);
   }
 
+  const edition = (content.buttonUrl || content.subject).trim();
+
+  async function loadStats() {
+    setStatsLoading(true);
+    setStatsError("");
+    try {
+      setStats((await call({ action: "stats", editionUrl: edition })) as Stats);
+      setStatsAt(new Date());
+    } catch (err) {
+      setStatsError((err as Error).message);
+    } finally {
+      setStatsLoading(false);
+    }
+  }
+
+  function downloadResults() {
+    if (!stats) return;
+    const opened = new Set([...stats.opened, ...stats.clicked]);
+    const clicked = new Set(stats.clicked);
+    const bounced = new Set(stats.bounced);
+    const names = new Map(recipients.map((r) => [r.email, r.name]));
+    const rows = [
+      ["email", "name", "status", "opened", "clicked button"],
+      ...stats.sent.map((e) => [
+        e,
+        names.get(e) ?? "",
+        bounced.has(e) ? "bounced" : "delivered",
+        opened.has(e) ? "yes" : "",
+        clicked.has(e) ? "yes" : "",
+      ]),
+    ];
+    const csv = rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(",")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    a.download = "newsletter-results.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
   /* ---------- render ---------- */
 
   if (!from) {
@@ -648,7 +692,69 @@ export function NewsletterConsole() {
             </>
           )}
         </Step>
+
+        <Step n={5} title="Results">
+          <p className="text-sm text-brand-muted">
+            For the edition with this button link. Results build up over the days after sending; press Refresh to update.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button type="button" className={btnPrimary} onClick={loadStats} disabled={statsLoading || !edition}>
+              {statsLoading ? "Loading…" : stats ? "Refresh" : "Show results"}
+            </button>
+            {stats && stats.sent.length > 0 && (
+              <button type="button" className={btnGhost} onClick={downloadResults}>
+                Download results (CSV)
+              </button>
+            )}
+          </div>
+          {statsError && <Notice tone="error">{statsError}</Notice>}
+          {stats && <ResultsTiles stats={stats} at={statsAt} />}
+        </Step>
       </div>
     </div>
+  );
+}
+
+type Stats = {
+  sent: string[];
+  opened: string[];
+  clicked: string[];
+  bounced: string[];
+  bounceError: string | null;
+};
+
+function ResultsTiles({ stats, at }: { stats: Stats; at: Date | null }) {
+  const sent = stats.sent.length;
+  const bounced = stats.bounced.length;
+  const delivered = sent - bounced;
+  const opened = new Set([...stats.opened, ...stats.clicked]).size;
+  const clicked = new Set(stats.clicked).size;
+  const pct = (n: number) => (delivered > 0 ? `${Math.round((n / delivered) * 1000) / 10}%` : "—");
+  const tiles: [string, number, string][] = [
+    ["Sent", sent, ""],
+    ["Delivered", delivered, sent ? `${Math.round((delivered / sent) * 1000) / 10}% of sent` : ""],
+    ["Bounced", bounced, ""],
+    ["Opened", opened, `${pct(opened)} of delivered`],
+    ["Clicked the button", clicked, `${pct(clicked)} of delivered`],
+  ];
+  return (
+    <>
+      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {tiles.map(([k, v, sub]) => (
+          <div key={k} className="rounded-2xl bg-brand-mist p-4 ring-1 ring-brand-soft/70">
+            <div className="text-2xl font-extrabold text-brand-ink">{v.toLocaleString("en-IN")}</div>
+            <div className="mt-1 text-xs font-semibold text-brand-muted">{k}</div>
+            {sub && <div className="mt-0.5 text-[11px] text-brand-muted">{sub}</div>}
+          </div>
+        ))}
+      </div>
+      {stats.bounceError && <Notice tone="warn">{stats.bounceError} Delivered and bounced counts may be off.</Notice>}
+      <p className="mt-3 text-xs leading-relaxed text-brand-muted">
+        {at && <>Updated {at.toLocaleTimeString("en-IN")}. </>}
+        Delivered = sent minus the bounce notices that came back to the mailbox. Opens are approximate: they are
+        counted when the email&apos;s images load, so people who block images are missed (unless they click), and
+        Apple Mail may count some emails as opened automatically. Clicks are exact. Test emails aren&apos;t counted.
+      </p>
+    </>
   );
 }
