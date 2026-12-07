@@ -51,28 +51,28 @@ const recentNews = [
 const notices = [
   {
     date: "Hiring",
-    title: "Sr. Civil & Structural Design Engineer — Technical · Full-time · Gurugram · 8–10 yrs",
-    href: "/career",
+    title: "Senior Associate (Technical) — Full-time · Gurugram · 5–8 yrs",
+    href: "/career#positions",
   },
   {
     date: "Hiring",
-    title: "Jr. Civil & Structural Design Engineer — Technical · Full-time · Gurugram · 2–4 yrs",
-    href: "/career",
+    title: "Project Manager (Technical) — Full-time · Gurugram · 8–15 yrs",
+    href: "/career#positions",
   },
   {
     date: "Hiring",
-    title: "GIS and Hydrology Associate — Technical · Full-time · Gurugram · 2–4 yrs",
-    href: "/career",
+    title: "Community Associate — Full-time · Gurugram · 2–5 yrs",
+    href: "/career#positions",
   },
   {
-    date: "Internship",
-    title: "Civil and Structural Design Engineer Intern — Diploma / B.Tech / M.Tech",
-    href: "/career",
+    date: "Hiring",
+    title: "Governance Associate — Full-time · Gurugram · 2–4 yrs",
+    href: "/career#positions",
   },
   {
-    date: "Internship",
-    title: "Architect Intern — B.Arch / M.Arch",
-    href: "/career",
+    date: "Hiring",
+    title: "HR & Accounts Executive — Full-time · Gurugram · 2–5 yrs",
+    href: "/career#positions",
   },
 ];
 

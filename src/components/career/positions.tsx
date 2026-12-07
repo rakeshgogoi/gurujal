@@ -1,12 +1,16 @@
 /**
- * Open positions — 5 roles with JD download + Apply links.
+ * Open positions — full-time roles first, then internships, each with
+ * "View JD" (the PDF, opens in a new tab) and "Apply" (that role's
+ * Google Form) links.
  *
- * Each card shows tags (type · location · experience), title, blurb,
- * and two CTAs: "View JD" (opens the PDF in a new tab) and "Apply"
- * (opens the shared Google Form in a new tab).
+ * Full-time JDs live in the careers team's shared Drive folder
+ * (owner career@gurujal.org, shared "anyone with the link"), so edits
+ * there show up here without a site change.
  */
 
-const APPLY_FORM = "https://forms.gle/obmREQzpeTe3dirg9";
+const DEFAULT_APPLY_FORM = "https://forms.gle/obmREQzpeTe3dirg9";
+
+const drivePdf = (id: string) => `https://drive.google.com/file/d/${id}/view`;
 
 type Tone = "teal" | "green" | "orange";
 
@@ -15,24 +19,56 @@ const positions: {
   tags: string[];
   blurb: string;
   jd: string;
+  apply?: string;
   tone: Tone;
 }[] = [
+  // ---- Full-time ----
   {
-    title: "Sr. Civil and Structural Design Engineer",
-    tags: ["Technical", "Full-time", "Gurugram", "8–10 Years"],
+    title: "Senior Associate (Technical)",
+    tags: ["Technical", "Full-time", "Gurugram", "5–8 Years"],
     blurb:
-      "Lead end-to-end responsibility for the design, planning, execution, compliance and reporting of civil engineering projects — with expertise in structural design, wastewater treatment systems and site execution.",
-    jd: "/uploads/2024/08/Sr.-Civil-and-Structural-Design-Engineer_GuruJal.pdf",
+      "Take end-to-end responsibility for the design, planning, execution, compliance and reporting of civil engineering projects — structural drawings and rebar detailing, BOQs and quantity surveying, wastewater treatment plant planning, and site surveys with Total Station and Auto Level.",
+    jd: drivePdf("1PLyqSzA_qqa2nxcxRTl5j1EWcjYTjgFP"),
+    apply: "https://forms.gle/obmREQzpeTe3dirg9",
     tone: "teal",
   },
   {
-    title: "Jr. Civil and Structural Design Engineer",
-    tags: ["Technical", "Full-time", "Gurugram", "2–4 Years"],
+    title: "Project Manager (Technical)",
+    tags: ["Technical", "Full-time", "Gurugram", "8–15 Years"],
     blurb:
-      "Support the design, execution and monitoring of water conservation and civil infrastructure projects — ensuring quality implementation, accurate data collection and effective coordination across teams.",
-    jd: "/uploads/2024/08/Jr.-Civil-and-Structural-Design-Engineer.pdf",
+      "Lead water and ecological infrastructure projects — pond rejuvenation, rainwater harvesting and recharge, wastewater treatment, stormwater management and green belts — from site assessment and design through construction, commissioning and handover, owning scope, timelines, budgets and quality.",
+    jd: drivePdf("1nZE59ufKIVkN7K3NJSvLzmU7cso9qIeL"),
+    apply: "https://forms.gle/UYpv4Enmnx8TDXUeA",
+    tone: "orange",
+  },
+  {
+    title: "Community Associate",
+    tags: ["Community", "Full-time", "Gurugram + field travel", "2–5 Years"],
+    blurb:
+      "Be GuruJal's day-to-day point of contact for communities at project sites — working with residents, Gram Panchayats, schools, RWAs and volunteers to run awareness sessions and field activities, carry community feedback to our teams, and help people care for restored ponds and green spaces.",
+    jd: drivePdf("1Bl6ghFptmlG856Qx0IFbmBxgQKnJUdMT"),
+    apply: "https://forms.gle/7overc9TWViBtrXQ9",
     tone: "green",
   },
+  {
+    title: "Governance Associate",
+    tags: ["Policy", "Full-time", "Gurugram", "2–4 Years"],
+    blurb:
+      "Strengthen GuruJal's work with government — liaising with departments, drafting official communication and policy briefs, tracking water and climate policy, managing compliance and reporting for government projects, and leading proposals for grants, tenders and RFPs.",
+    jd: drivePdf("1DZdqdkbdve3ZRWyqMrdBUJNalAnv_Tce"),
+    apply: "https://forms.gle/izX4DxcHUCe3gv1i8",
+    tone: "teal",
+  },
+  {
+    title: "HR & Accounts Executive",
+    tags: ["Operations", "Full-time", "Gurugram", "2–5 Years"],
+    blurb:
+      "Support HR, accounts and administration — recruitment and onboarding, employee records and payroll, day-to-day accounting, vendor payments and reconciliation, statutory compliance (PF, ESI, TDS, GST), audits and CSR reporting, and smooth office operations.",
+    jd: drivePdf("1BmutA03-T5XE1o2ww-D8hm5WXoeR8OmS"),
+    apply: "https://forms.gle/7overc9TWViBtrXQ9",
+    tone: "orange",
+  },
+  // ---- Internships ----
   {
     title: "Civil and Structural Design Engineer Intern",
     tags: ["Internship", "Gurugram", "Diploma / B.Tech / M.Tech"],
@@ -48,22 +84,6 @@ const positions: {
       "Contribute to designing sustainable and water-sensitive infrastructure that integrates ecology with built environments — supporting climate-resilient, community-focused solutions for long-term impact.",
     jd: "/uploads/2024/08/Architect-Intern.pdf",
     tone: "green",
-  },
-  {
-    title: "Architect Associate",
-    tags: ["Full-time", "Gurugram", "2–5 Years"],
-    blurb:
-      "Design nature-based water infrastructure and landscape solutions — from Rainwater Harvesting systems and wastewater planning to biodiversity parks and eco-restoration — translating architectural planning into on-ground, water-sensitive execution.",
-    jd: "/uploads/2026/09/Architect-Associate_GuruJal.pdf",
-    tone: "orange",
-  },
-  {
-    title: "Project Manager – Water Governance",
-    tags: ["Full-time", "Gurugram + Nuh field travel", "3–7 Years"],
-    blurb:
-      "Lead planning, implementation, monitoring and reporting for GuruJal's Nuh water governance project across water accessibility, water quality, source sustainability and community governance — coordinating field teams, government departments and Gram Panchayats.",
-    jd: "/uploads/2026/09/Project-Manager-Water-Governance_GuruJal.pdf",
-    tone: "teal",
   },
 ];
 
@@ -167,7 +187,7 @@ export function OpenPositions() {
                   View JD
                 </a>
                 <a
-                  href={APPLY_FORM}
+                  href={p.apply ?? DEFAULT_APPLY_FORM}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-primary-dark"
