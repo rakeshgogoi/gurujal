@@ -119,6 +119,14 @@ function keyShape(key: string): string {
 let client: Anthropic | null = null;
 
 export async function POST(request: Request) {
+  // The GuruJal assistant is kept as a backup (see
+  // src/components/gurujal-assistant.tsx) while the site uses the
+  // Hedwigflow widget. Off unless switched back on, so nothing can spend
+  // the Anthropic credit through this route in the meantime.
+  if (process.env.GURUJAL_ASSISTANT_ENABLED !== "true") {
+    return NextResponse.json({ error: "Not found." }, { status: 404 });
+  }
+
   let body: { messages?: unknown };
   try {
     body = await request.json();

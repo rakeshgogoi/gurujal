@@ -1,5 +1,16 @@
 # GuruJal Assistant (AI chatbot) — setup
 
+> **Currently switched off (kept as a backup).** The site now uses the
+> Hedwigflow chat + voice widget (`src/components/hedwigflow-widget.tsx`).
+> The assistant's code is in `src/components/gurujal-assistant.tsx` and
+> `/api/chat`, which answers 404 until switched back on. To bring it back:
+>
+> 1. In `src/components/floating-tools.tsx`, render `<GuruJalAssistant />`
+>    (imported from `./gurujal-assistant`) next to `<LanguagePicker />`.
+> 2. In `src/components/site-chrome.tsx`, remove `<HedwigflowWidget />`.
+> 3. In Vercel, add `GURUJAL_ANTHROPIC_KEY` (step 2 below) and
+>    `GURUJAL_ASSISTANT_ENABLED` = `true`, then redeploy.
+
 The round button at the bottom-right of every page opens the GuruJal
 Assistant. Visitors can ask questions in English, Hindi or Hinglish.
 It answers using **Claude Haiku** (Anthropic), drawing only on the

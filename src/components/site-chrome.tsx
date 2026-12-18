@@ -5,6 +5,7 @@ import { AnnouncementBar } from "@/components/announcement-bar";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { FloatingTools } from "@/components/floating-tools";
+import { HedwigflowWidget } from "@/components/hedwigflow-widget";
 
 /**
  * Conditional site chrome. The Sanity Studio at /studio renders a
@@ -34,6 +35,7 @@ export function SiteChromeBottom() {
     <>
       <SiteFooter />
       <FloatingTools />
+      <HedwigflowWidget />
     </>
   );
 }
