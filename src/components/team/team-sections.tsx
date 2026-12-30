@@ -165,9 +165,9 @@ const executive: Person[] = [
     photo: "/uploads/2025/11/syed.jpg",
   },
   {
-    name: "Ms. Tonya Lollen",
-    role: "Deputy Manager — Partnerships",
-    photo: "/uploads/2026/08/Tonya.png",
+    name: "Ms. Swati Bhatia",
+    role: "Senior Manager — Partnerships & Strategic Programs",
+    photo: "/uploads/2026/12/Swati.jpg",
   },
   {
     name: "Ms. Anjali Singh",
@@ -223,6 +223,11 @@ const executive: Person[] = [
     name: "Mr. Sachin Bhuker",
     role: "Admin Associate",
     photo: "/uploads/2025/11/Sachin.jpg",
+  },
+  {
+    name: "Mr. Raiyan Ahmed",
+    role: "Civil Engineer",
+    photo: "/uploads/2026/12/Raiyan.jpg",
   },
   {
     name: "Mr. Deepak Kumar",
