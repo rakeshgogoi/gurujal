@@ -26,10 +26,13 @@ export function ConnectTheDropSectionNav() {
   return (
     <StickyAnchorNav
       sections={[
-        { label: "The Crisis", href: "#crisis" },
-        { label: "Our Approach", href: "#approach" },
+        { label: "Why", href: "#why" },
+        { label: "Approach", href: "#approach" },
+        { label: "Communities", href: "#community" },
+        { label: "Volunteering", href: "#volunteering" },
+        { label: "Citizen-Led", href: "#citizen-led" },
+        { label: "Learning", href: "#learning" },
         { label: "Impact", href: "#impact" },
-        { label: "Case Study", href: "#case-study" },
       ]}
     />
   );
